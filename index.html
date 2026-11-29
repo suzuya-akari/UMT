@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>try{if(localStorage.getItem("umt_tos")==="1")document.documentElement.className="tosok"}catch(e){}</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Unauthorized Modding Technique</title>
@@ -343,6 +344,7 @@ footer{font-family:Arial,sans-serif;border-top:1px solid #2a475e}
 *{-webkit-tap-highlight-color:transparent}
 .ucomp input:focus,.ucomp textarea:focus,.uauth input:focus,button:focus,a:focus,input:focus,textarea:focus{outline:none!important}
 button:focus-visible,a:focus-visible{outline:none!important}
+html.tosok #content{transition:none}html.tosok #content.locked{opacity:1;filter:none;pointer-events:auto;user-select:auto}html.tosok .ov{display:none!important}
 </style>
 </head>
 <body>
@@ -354,13 +356,6 @@ button:focus-visible,a:focus-visible{outline:none!important}
     <p>Simple step-by-step guides for modding your favourite games.</p>
   </div>
 
-  <div class="gate" id="gate">
-    <label>
-      <input type="checkbox" id="agree">
-      <span><b>I have read and agree to the Terms of Service.</b> Tick the box (or open the terms) and read them to unlock the guides. This site is for people who don't have access to the Steam Workshop, and I don't take responsibility for anything that happens on your device.
-      <small class="hint"><button type="button" class="lk" id="openT">Read the Terms of Service</button> · Only download mods from sources you trust and back up your files first.</small></span>
-    </label>
-  </div>
 
   <div id="content" class="locked">
     <h3 id="chooseH">Choose a game</h3>
@@ -1181,21 +1176,19 @@ button:focus-visible,a:focus-visible{outline:none!important}
 <div class="mf"><label class="mc"><input type="checkbox" id="mc" disabled><span id="tmsg">Scroll to the bottom of the terms to enable this box.</span></label></div></div></div>
 <footer>Not affiliated with Valve, Konami, Tuxedo Labs, Facepunch, Re-Logic or The Indie Stone. Game names and art belong to their owners.<br>Contact: <a href="mailto:foid4047@gmail.com">foid4047@gmail.com</a></footer>
 <script>
-var a=document.getElementById('agree'),c=document.getElementById('content'),g=document.getElementById('gate');
+var c=document.getElementById('content');
 var ov=document.getElementById('ov'),tos=document.getElementById('tos'),mc=document.getElementById('mc'),msg=document.getElementById('tmsg'),sm=document.getElementById('sum'),st=document.getElementById('sumT'),done=false;
-function apply(){c.classList.toggle('locked',!a.checked);g.classList.toggle('ok',a.checked)}
+function apply(){c.classList.toggle('locked',!mc.checked)}
 function openT(){ov.classList.add('open');chk()}
 function closeT(){ov.classList.remove('open')}
-try{if(localStorage.getItem('umt_tos')==='1'){done=true;a.checked=true;c.classList.remove('locked');g.classList.add('ok');g.style.display='none';ov.classList.remove('open');mc.checked=true}}catch(x){}
+try{if(localStorage.getItem('umt_tos')==='1'){done=true;c.classList.remove('locked');ov.classList.remove('open');mc.checked=true}}catch(x){}
 function chk(){if(tos.scrollTop+tos.clientHeight>=tos.scrollHeight-8){mc.disabled=false;msg.textContent='I have read and agree to the Terms of Service.'}}
 function tg(s){sm.classList.toggle('hide',!s);st.textContent=s?'Hide summary':'Show summary';chk()}
 window.addEventListener('load',chk);window.addEventListener('resize',chk);
 tos.addEventListener('scroll',chk);
-a.addEventListener('click',function(e){if(!done){e.preventDefault();openT();return}done=false;mc.checked=false;apply();openT()});
-document.getElementById('openT').addEventListener('click',openT);
 document.getElementById('sumX').addEventListener('click',function(){tg(false)});st.addEventListener('click',function(){tg(sm.classList.contains('hide'))});
 
-mc.addEventListener('change',function(){if(mc.checked){done=true;a.checked=true;apply();try{localStorage.setItem('umt_tos','1')}catch(x){}setTimeout(function(){closeT();g.style.display='none'},450)}});
+mc.addEventListener('change',function(){if(mc.checked){done=true;apply();try{localStorage.setItem('umt_tos','1')}catch(x){}setTimeout(closeT,450)}});
 /* ===== Community backend: GitHub Issues (no Claude runtime) =====
    SET THIS to your public repo, e.g. 'myname/umt-community'.
    Posts = issues, comments/chat = issue comments, votes = +1/-1 reactions. */
