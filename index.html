@@ -334,6 +334,10 @@ footer{font-family:Arial,sans-serif;border-top:1px solid #2a475e}
 .utr{background:#1d2c44;border:1px solid #162235;padding:14px 18px;margin-bottom:10px;border-radius:2px}.utr.ans{border-color:#75b022;box-shadow:inset 3px 0 0 #75b022}
 .uq{border:1px solid #5b7a96;margin:12px 0;padding:10px 14px;font:14px/1.5 Arial,sans-serif;color:#b8c7d6}.uq b{color:#fff}.uq i{font-style:italic}
 .ubadge{background:#75b022;color:#fff;font:700 11px Arial,sans-serif;padding:2px 8px;border-radius:2px;margin-left:8px}.usolved{color:#a4d007;font-weight:600}
+
+/* GitHub-backed community additions */
+.utile.has{width:150px;height:56px;background:none}.utile img{width:100%;height:100%;object-fit:cover;display:block}
+.ughh{font:12px Arial,sans-serif;color:#9fb3c8;margin:6px 0 8px;line-height:1.5}.ughh a{color:#66c0f4}.ugh .urow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -888,95 +892,122 @@ document.getElementById('openT').addEventListener('click',openT);
 document.getElementById('sumX').addEventListener('click',function(){tg(false)});st.addEventListener('click',function(){tg(sm.classList.contains('hide'))});
 
 mc.addEventListener('change',function(){if(mc.checked){done=true;a.checked=true;apply();try{localStorage.setItem('umt_tos','1')}catch(x){}setTimeout(function(){closeT();g.style.display='none'},450)}});
+/* ===== Community backend: GitHub Issues (no Claude runtime) =====
+   SET THIS to your public repo, e.g. 'myname/umt-community'.
+   Posts = issues, comments/chat = issue comments, votes = +1/-1 reactions. */
+var GH_REPO='suzuya-akari/UMT';
+var CHAT_LABEL='umt-chat';
 var SUBS={all:{n:'Activity',r:'Community Activity',d:'Official and community content for all UMT channels.',t:'feed'},general:{n:'General',r:'UMT/General',d:'Open chat for anything modding or gaming.',t:'chat'},requests:{n:'Requests',r:'UMT/Requests',d:'Request a guide for a game. Paste a Steam link and the details fill in. Upvote what you want next.',t:'req'},forum:{n:'Modding Forum',r:'UMT/Forum',d:'Share your own modding tutorials.',t:'post',ph:'Write your tutorial: which game, what you need and the steps.'},questions:{n:'Questions',r:'UMT/Questions',d:'Stuck? Ask the community for help.',t:'post',ph:'Describe your problem: the game, what you tried and any errors.'},help:{n:'Help',r:'UMT/Help',d:'Stuck on a mod? Ask here, and mark the reply that solved it.',t:'help',ph:'Describe the problem: the game, the mod, what you tried and any errors.'}};
-var db=null,smp=null,uid=null,owner=false,me=null,cst=false,cv={sub:'all',pid:null,sort:'hot'},P=[],C=[],V=[],CH=[],PR=[],lastW=0,loaded=false,cur=null;
-function el(t,c,x){var n=document.createElement(t);if(c)n.className=c;if(x!=null)n.textContent=x;return n}
-function ago(t){var s=Math.floor((Date.now()-t)/1000);if(!t||s<60)return'just now';var m=Math.floor(s/60);if(m<60)return m+'m ago';var h=Math.floor(m/60);if(h<24)return h+'h ago';return Math.floor(h/24)+'d ago'}
-function $(i){return document.getElementById(i)}
-function field(tag,ph,max){var e=el(tag);if(tag==='input')e.type='text';e.placeholder=ph;e.maxLength=max;if(tag==='textarea')e.rows=4;return e}
-function who(o){return o.anon?'Anonymous':'u/'+String(o.name||'user').slice(0,20)}
-function canW(){return !!(db&&uid&&me)}
-function offMsg(m){var v=$('uview');v.textContent='';v.appendChild(el('div','ulock',m||'The community is live when this page is opened signed in to Claude. Ask the site owner for a Contributor invite to post.'))}
+var gh={tok:null},uid=null,login=null,owner=false,cst=false,cv={sub:'all',pid:null,sort:'hot'},P=[],C=[],CH=[],loaded=false,cur=null,lastW=0,chatNum=null,myV={},timer=null;
+function cfgOk(){return /^[\w.-]+\/[\w.-]+$/.test(GH_REPO)&&GH_REPO.indexOf('YOUR-')!==0}
+function api(path,o){o=o||{};var h={'Accept':'application/vnd.github+json'};if(gh.tok)h['Authorization']='Bearer '+gh.tok;if(o.body)h['Content-Type']='application/json';
+return fetch(path.indexOf('http')===0?path:'https://api.github.com'+path,{method:o.method||'GET',headers:h,cache:'no-cache',body:o.body?JSON.stringify(o.body):undefined}).then(function(r){
+if(r.status===204)return{data:null,link:'',status:204};
+return r.json().catch(function(){return null}).then(function(d){if(!r.ok){var e=new Error((d&&d.message)||('HTTP '+r.status));e.status=r.status;throw e}return{data:d,link:r.headers.get('Link')||'',status:r.status}})})}
+function pages(url,max){var out=[];function nx(u,n){return api(u).then(function(r){out=out.concat(Array.isArray(r.data)?r.data:[]);var m=/<([^>]+)>;\s*rel="next"/.exec(r.link);return m&&n<max?nx(m[1],n+1):out})}return nx(url,1)}
+function packMeta(o){return '<!--umt:'+JSON.stringify(o).replace(/>/g,'\\u003e')+'-->'}
+function unpack(b){b=String(b||'');var m=/<!--umt:([\s\S]*?)-->\s*$/.exec(b),meta=null;if(m){try{meta=JSON.parse(m[1])}catch(x){}b=b.slice(0,m.index)}return{text:b.trim(),meta:meta}}
+function mapPost(i){var u=unpack(i.body),mt=u.meta;if(!mt||!mt.sub||mt.sub==='all'||!SUBS[mt.sub])return null;var rx=i.reactions||{};
+return{id:String(i.number),sub:mt.sub,title:i.title,text:u.text,anon:!!mt.anon,name:i.user&&i.user.login,uid:i.user?String(i.user.id):'',steam:mt.steam||null,ts:Date.parse(i.created_at),up:Date.parse(i.updated_at)||0,cm:i.comments||0,sc:(rx['+1']||0)-(rx['-1']||0)}}
+function mapCm(c){var u=unpack(c.body);return{id:String(c.id),text:u.text,anon:!!(u.meta&&u.meta.anon),name:c.user&&c.user.login,uid:c.user?String(c.user.id):'',ts:Date.parse(c.created_at)}}
+function who(o){return o.anon?'Anonymous':'u/'+String(o.name||'user').slice(0,39)}
+function offMsg(m){var v=$('uview');v.textContent='';v.appendChild(el('div','ulock',m||'The community could not connect to GitHub.'))}
+function session(tok){gh.tok=tok;return api('/user').then(function(r){uid=String(r.data.id);login=r.data.login;
+return api('/repos/'+GH_REPO).then(function(rr){var pm=(rr.data&&rr.data.permissions)||{};owner=!!(pm.push||pm.admin)},function(){owner=false})}).then(loadMyV)}
+function signOut(){gh.tok=null;uid=null;login=null;owner=false;myV={};try{localStorage.removeItem('umt_gh')}catch(x){}authBar();build()}
+function findChat(){return api('/repos/'+GH_REPO+'/issues?labels='+CHAT_LABEL+'&state=open&per_page=1').then(function(r){var i=r.data&&r.data[0];if(i){chatNum=i.number;return}
+if(owner&&uid)return api('/repos/'+GH_REPO+'/issues',{method:'POST',body:{title:'UMT/General chat',body:'Chat thread for the community site. Please do not close or edit this issue.',labels:[CHAT_LABEL]}}).then(function(r2){chatNum=r2.data.number})})}
+function loadPosts(){return pages('/repos/'+GH_REPO+'/issues?state=open&sort=created&direction=desc&per_page=100',3).then(function(a){P=a.filter(function(i){return !i.pull_request&&!(i.labels||[]).some(function(l){return l.name===CHAT_LABEL})}).map(mapPost).filter(Boolean);loaded=true;fill()})}
+function loadComments(){if(!cv.pid)return Promise.resolve();var pid=cv.pid;return pages('/repos/'+GH_REPO+'/issues/'+pid+'/comments?per_page=100',5).then(function(a){if(cv.pid!==pid)return;C=a.map(function(c){var x=mapCm(c);x.pid=pid;return x});fill()})}
+function loadChat(){if(!chatNum)return Promise.resolve();var since=new Date(Math.floor(Date.now()/36e5)*36e5-3*864e5).toISOString();
+return pages('/repos/'+GH_REPO+'/issues/'+chatNum+'/comments?per_page=100&since='+encodeURIComponent(since),3).then(function(a){CH=a.map(mapCm).slice(-150);loaded=true;fillChat()})}
+function poll(){if(document.hidden||location.hash!=='#community'||!cfgOk())return;
+if(cv.sub==='general'&&!cv.pid){loadChat().then(null,function(){})}else{loadPosts().then(null,function(){});if(cv.pid)loadComments().then(null,function(){})}}
+function startPoll(){if(timer)return;timer=setInterval(poll,20000);document.addEventListener('visibilitychange',function(){if(!document.hidden)poll()})}
+function refresh(kind){if(kind==='chat')return loadChat().then(null,function(){});if(kind==='comments')return loadComments().then(loadPosts).then(null,function(){});return loadPosts().then(null,function(){})}
 function chatStart(){if(cst)return;cst=true;subsBuild();head();
-if(!(window.claude&&window.claude.use)){offMsg();return}
-Promise.all([window.claude.use('db'),window.claude.use('user'),window.claude.use('sample')]).then(function(r){
-if(!r[0]){offMsg();return}db=r[0];smp=r[2];var u=r[1];
-var p1=u?u.id().then(function(i){uid=i},function(){}):Promise.resolve();
-var p2=u&&u.isOwner?u.isOwner().then(function(o){owner=!!o},function(){}):Promise.resolve();
-p1.then(function(){return p2}).then(function(){
-if(uid){return db.doc('profiles/'+uid).get().then(function(d){var x=d&&d.exists!==false&&d.data&&d.data();if(x&&x.name)me={name:x.name}},function(){})}}).then(function(){
-function sub(q,set){q.onSnapshot(function(s){set(s.docs.map(function(d){var v=d.data()||{};v.id=d.id;return v}));loaded=true;fill()},function(){})}
-sub(db.collection('posts').limit(400),function(a){P=a});
-sub(db.collection('comments').limit(1500),function(a){C=a});
-sub(db.collection('votes').limit(2000),function(a){V=a});
-sub(db.collection('profiles').limit(2000),function(a){PR=a});
-db.collection('chat').orderBy('ts','desc').limit(150).onSnapshot(function(s){CH=s.docs.map(function(d){var v=d.data()||{};v.id=d.id;return v}).reverse();loaded=true;fillChat()},function(){db.collection('chat').limit(150).onSnapshot(function(s){CH=s.docs.map(function(d){var v=d.data()||{};v.id=d.id;return v}).sort(function(a,b){return(a.ts||0)-(b.ts||0)});loaded=true;fillChat()},function(){})});
-authBar();build();
-setTimeout(function(){if(!loaded){var l=$('ulist');if(l)l.textContent='Could not load. Check you are signed in to Claude.'}},10000)})},function(){offMsg()})}
-function subsBuild(){var c=$('usubs');c.textContent='';Object.keys(SUBS).forEach(function(k){var b=el('button','usb');b.type='button';b.dataset.s=k;b.appendChild(el('b','',SUBS[k].r));b.appendChild(el('small','',SUBS[k].n));b.onclick=function(){go(k,null);window.scrollTo(0,0)};c.appendChild(b)});mark()}
-function mark(){document.querySelectorAll('.usb').forEach(function(b){b.classList.toggle('on',b.dataset.s===cv.sub)})}
-function head(){var s=SUBS[cv.sub],e=$('uhead');e.textContent='';var l=el('img','uhl');l.alt='';l.src=$('lg').src;e.appendChild(l);e.appendChild(el('span','','COMMUNITY'));e.appendChild(el('h2','',s.r));e.appendChild(el('p','',s.d))}
-function go(s,pid){cv.sub=s;cv.pid=pid||null;cur=null;head();mark();if(db)build()}
-function authBar(){var a=$('uauth');a.textContent='';if(!db)return;
-if(!uid){a.appendChild(el('span','','Read-only: you are not signed in as a member, so you can read but not post.'));return}
-if(me){a.appendChild(el('span','','Signed in as u/'+me.name));var b=el('button','ulink','Change name');b.type='button';b.onclick=function(){me=null;authBar()};a.appendChild(b);return}
-a.appendChild(el('span','','Log in: pick a username'));var i=field('input','username (3-20 letters, numbers, _ -)',20),b2=el('button','btn','Join'),m=el('span','umsg');b2.type='button';
-function join(){var n=i.value.trim();if(!/^[A-Za-z0-9_-]{3,20}$/.test(n)){m.textContent='Use 3-20 letters, numbers, _ or -.';return}
-if(PR.some(function(p){return p.id!==uid&&String(p.name||'').toLowerCase()===n.toLowerCase()})){m.textContent='That name is taken.';return}
-b2.disabled=true;db.doc('profiles/'+uid).set({name:n,ts:Date.now()}).then(function(){me={name:n};authBar();build();fill()},function(){m.textContent='Could not save. You may need Contributor access.';b2.disabled=false})}
-b2.onclick=join;i.onkeydown=function(e){if(e.key==='Enter')join()};a.appendChild(i);a.appendChild(b2);a.appendChild(m)}
-function anonBox(){var l=el('label','uan'),c=el('input');c.type='checkbox';l.appendChild(c);l.appendChild(el('span','','Post anonymously'));l.c=c;return l}
+if(!cfgOk()){offMsg('The community is not connected to GitHub yet. The site owner needs to set GH_REPO in the page source.');return}
+var tok=null;try{tok=localStorage.getItem('umt_gh')}catch(x){}
+var s0=tok?session(tok).then(null,function(){gh.tok=null;uid=null;try{localStorage.removeItem('umt_gh')}catch(x){}}):Promise.resolve();
+s0.then(function(){return findChat().then(null,function(){})}).then(function(){authBar();build();startPoll();
+return loadPosts().then(null,function(e){var l=$('ulist');if(l)l.textContent='Could not load from GitHub'+(e&&e.status===403?' (rate limit reached, try again in a few minutes)':'')+'.'})}).then(function(){return loadChat().then(null,function(){})})}
+function go(s,pid){cv.sub=s;cv.pid=pid||null;cur=null;head();mark();if(cst&&cfgOk()){build();if(s==='general'&&!cv.pid)loadChat().then(null,function(){})}}
+function authBar(){var a=$('uauth');a.textContent='';if(!cfgOk())return;
+if(uid){a.appendChild(el('span','','Signed in as u/'+login+(owner?' (owner)':'')));var o=el('button','ulink','Sign out');o.type='button';o.onclick=signOut;a.appendChild(o);return}
+a.appendChild(el('span','','Read-only. Sign in with GitHub to post, comment and vote.'));
+var t=el('button','btn','Sign in');t.type='button';a.appendChild(t);
+var p=el('div','ugh');p.style.display='none';p.style.flexBasis='100%';
+var i=field('input','GitHub token (public_repo)',200);i.type='password';i.autocomplete='off';
+var m=el('span','umsg'),b=el('button','btn','Connect');b.type='button';
+var h=el('div','ughh');h.appendChild(document.createTextNode('1. '));var lk=el('a','','Create a token');lk.href='https://github.com/settings/tokens/new?scopes=public_repo&description=UMT%20Community';lk.target='_blank';lk.rel='noopener';h.appendChild(lk);
+h.appendChild(document.createTextNode(' with only the public_repo scope.  2. Paste it here. It is saved in this browser only and is sent only to GitHub. You can revoke it any time in your GitHub settings.'));
+t.onclick=function(){p.style.display=p.style.display==='none'?'':'none'};
+function join(){var v=i.value.trim();if(!v){m.textContent='Paste your token.';return}b.disabled=true;m.textContent='Checking...';
+session(v).then(function(){try{localStorage.setItem('umt_gh',v)}catch(x){}return findChat().then(null,function(){})}).then(function(){authBar();build();loadChat().then(null,function(){})},function(e){gh.tok=null;uid=null;b.disabled=false;m.textContent=e.status===401?'GitHub rejected that token.':'Could not sign in: '+e.message})}
+b.onclick=join;i.onkeydown=function(e){if(e.key==='Enter')join()};
+var r=el('div','urow');r.appendChild(i);r.appendChild(b);r.appendChild(m);p.appendChild(h);p.appendChild(r);a.appendChild(p)}
 function build(){var v=$('uview');v.textContent='';var s=SUBS[cv.sub];
-if(cv.pid){var bk=el('button','back','\u2190 Back to '+s.r);bk.type='button';bk.style.marginBottom='12px';bk.onclick=function(){cv.pid=null;build();fill()};v.appendChild(bk);var pe=el('div');pe.id='upost';v.appendChild(pe);
+if(cv.pid){var bk=el('button','back','\u2190 Back to '+s.r);bk.type='button';bk.style.marginBottom='12px';bk.onclick=function(){cv.pid=null;C=[];build();fill()};v.appendChild(bk);var pe=el('div');pe.id='upost';v.appendChild(pe);
 var f=el('div','ucomp'),x=field('textarea','Write a comment...',1500),row=el('div','urow'),bt=el('button','btn','Comment'),ms=el('span','umsg'),an=anonBox();bt.type='button';x.rows=3;
 bt.onclick=function(){send('comments',{pid:cv.pid,sub:cv.sub,text:x.value.trim().slice(0,1500)},an.c.checked,bt,ms,function(){x.value=''},!x.value.trim()?'Write a comment first.':'')};
 row.appendChild(bt);row.appendChild(an);row.appendChild(ms);f.appendChild(x);f.appendChild(row);v.appendChild(f);var l=el('div');l.id='ulist';v.appendChild(l);return}
 if(s.t==='chat'){var ch=el('div','uchat');ch.id='uchat';v.appendChild(ch);var f2=el('div','ucomp'),i=field('input','Message #general',500),r2=el('div','urow'),sb=el('button','btn','Send'),m2=el('span','umsg'),an2=anonBox();sb.type='button';
 function go2(){send('chat',{text:i.value.trim().slice(0,500)},an2.c.checked,sb,m2,function(){i.value=''},!i.value.trim()?'Type a message.':'')}
 sb.onclick=go2;i.onkeydown=function(e){if(e.key==='Enter')go2()};r2.appendChild(sb);r2.appendChild(an2);r2.appendChild(m2);f2.appendChild(i);f2.appendChild(r2);v.appendChild(f2);fillChat();return}
-var tg=el('button','btn',s.t==='req'?'New request':'Create a post');tg.type='button';tg.style.marginBottom='12px';v.appendChild(tg);
+if(s.t!=='feed'){var tg=el('button','btn',s.t==='req'?'New request':'Create a post');tg.type='button';tg.style.marginBottom='12px';v.appendChild(tg);
 var nb=el('div','ucomp');nb.style.display='none';tg.onclick=function(){nb.style.display=nb.style.display==='none'?'':'none'};
-if(s.t==='req')reqForm(nb);else postForm(nb,s);v.appendChild(nb);
+if(s.t==='req')reqForm(nb);else postForm(nb,s);v.appendChild(nb)}
 var sr=el('div','chs');[['hot','Hot'],['new','New'],['top','Top']].forEach(function(a){var b=el('button','chb'+(cv.sort===a[0]?' on':''),a[1]);b.type='button';b.onclick=function(){cv.sort=a[0];sr.querySelectorAll('.chb').forEach(function(x){x.classList.remove('on')});b.classList.add('on');fill()};sr.appendChild(b)});v.appendChild(sr);var l2=el('div');l2.id='ulist';v.appendChild(l2);fill()}
-function postForm(nb,s){var t=field('input','Title',120),x=field('textarea',s.ph,3000),r=el('div','urow'),b=el('button','btn','Post'),m=el('span','umsg'),an=anonBox();b.type='button';
-b.onclick=function(){send('posts',{sub:cv.sub,title:t.value.trim().slice(0,120),text:x.value.trim().slice(0,3000)},an.c.checked,b,m,function(){t.value='';x.value='';nb.style.display='none'},!t.value.trim()?'Add a title.':'')};
-r.appendChild(b);r.appendChild(an);r.appendChild(m);nb.appendChild(t);nb.appendChild(x);nb.appendChild(r)}
-function reqForm(nb){cur=null;var s=field('input','Steam link or App ID (e.g. store.steampowered.com/app/1167630)',200),pb=el('button','btn','Pull from Steam'),pm=el('span','umsg'),pv=el('div'),n=field('input','Game name',80),x=field('textarea','Which mod or guide do you want? (optional)',600),r=el('div','urow'),b=el('button','btn','Submit request'),m=el('span','umsg'),an=anonBox();pb.type='button';b.type='button';x.rows=3;
+function reqForm(nb){cur=null;var s=field('input','Steam link or App ID (e.g. store.steampowered.com/app/1167630)',200),pb=el('button','btn','Check link'),pm=el('span','umsg'),pv=el('div'),n=field('input','Game name',80),x=field('textarea','Which mod or guide do you want? (optional)',600),r=el('div','urow'),b=el('button','btn','Submit request'),m=el('span','umsg'),an=anonBox();pb.type='button';b.type='button';x.rows=3;
 var r0=el('div','urow');r0.appendChild(pb);r0.appendChild(pm);
 pb.onclick=function(){var q=s.value.trim(),mm=q.match(/\/app\/(\d{1,9})/)||q.match(/^(\d{1,9})$/);if(!mm){pm.textContent='Paste a Steam store link or a numeric App ID.';return}
-var id=mm[1];cur={appid:id};pv.textContent='';pb.disabled=true;pm.textContent='Looking it up...';
-function done(info,ai){pb.disabled=false;cur={appid:id,name:(info&&info.name)||'',genre:(info&&info.genre)||'',dev:(info&&info.developer)||'',rel:(info&&info.release)||'',desc:(info&&info.desc)||'',ai:!!ai};n.value=cur.name;pm.textContent=ai?'Filled in. Check the name and details.':'Could not auto-fill. Type the game name.';pv.textContent='';pv.appendChild(gameCard(cur))}
-if(!smp){done(null,false);return}
-smp.json('Steam store app id '+id+'. From your own knowledge, reply with only JSON: {"name":string|null,"genre":string|null,"developer":string|null,"release":string|null,"desc":string|null}. desc is one short sentence under 160 characters. Use null for anything you are not sure about. Do not invent.').then(function(j){j=j||{};['name','genre','developer','release','desc'].forEach(function(k){if(typeof j[k]!=='string')j[k]=''});done(j,!!j.name)},function(){done(null,false)})};
-b.onclick=function(){if(!cur||!cur.appid){m.textContent='Pull a game from Steam first.';return}var nm=n.value.trim();if(!nm){m.textContent='Enter the game name.';return}
+cur={appid:mm[1]};pm.textContent='Found it. Type the game name below.';pv.textContent='';pv.appendChild(gameCard(cur));n.focus()};
+b.onclick=function(){if(!cur||!cur.appid){m.textContent='Check the Steam link first.';return}var nm=n.value.trim();if(!nm){m.textContent='Enter the game name.';return}
 if(P.some(function(p){return p.sub==='requests'&&p.steam&&p.steam.appid===cur.appid})){m.textContent='Already requested. Find it in the list and upvote it.';return}
-var g={appid:cur.appid,name:nm.slice(0,80),genre:(cur.genre||'').slice(0,60),dev:(cur.dev||'').slice(0,60),rel:(cur.rel||'').slice(0,30),desc:(cur.desc||'').slice(0,200),ai:!!cur.ai};
+var g={appid:cur.appid,name:nm.slice(0,80)};
 send('posts',{sub:'requests',title:nm.slice(0,80),text:x.value.trim().slice(0,600),steam:g},an.c.checked,b,m,function(){s.value='';x.value='';n.value='';pv.textContent='';cur=null;nb.style.display='none'},'')};
 r.appendChild(b);r.appendChild(an);r.appendChild(m);nb.appendChild(s);nb.appendChild(r0);nb.appendChild(pv);nb.appendChild(n);nb.appendChild(x);nb.appendChild(r)}
-function gameCard(g){var d=el('div','ugame'),t=el('div','utile',String(g.name||'?').trim().charAt(0).toUpperCase()||'?'),i=el('div','ugi');i.appendChild(el('b','',g.name||'Unknown game'));
+function gameCard(g){var d=el('div','ugame'),t=el('div','utile',String(g.name||'?').trim().charAt(0).toUpperCase()||'?'),i=el('div','ugi');
+var im=new Image();im.alt='';im.className='uimg';im.onload=function(){t.textContent='';t.classList.add('has');t.appendChild(im)};im.src='https://cdn.cloudflare.steamstatic.com/steam/apps/'+encodeURIComponent(g.appid)+'/capsule_184x69.jpg';
+i.appendChild(el('b','',g.name||('Steam app '+g.appid)));
 var meta=[g.genre,g.dev,g.rel].filter(Boolean).join(' \u00b7 ');if(meta)i.appendChild(el('div','',meta));if(g.desc)i.appendChild(el('div','',g.desc));
-var a=el('a','','Open on Steam \u2197');a.href='https://store.steampowered.com/app/'+encodeURIComponent(g.appid);a.target='_blank';a.rel='noopener';var ln=el('div');ln.appendChild(a);if(g.ai)ln.appendChild(el('i','','  \u00b7 auto-filled, verify on Steam'));i.appendChild(ln);d.appendChild(t);d.appendChild(i);return d}
-function send(coll,data,anon,btn,msg,ok,err){if(err){msg.textContent=err;return}
-if(!db||!uid){msg.textContent='You need to be signed in to post.';return}if(!me){msg.textContent='Log in with a username first.';return}
+var a=el('a','','Open on Steam \u2197');a.href='https://store.steampowered.com/app/'+encodeURIComponent(g.appid);a.target='_blank';a.rel='noopener';var ln=el('div');ln.appendChild(a);i.appendChild(ln);d.appendChild(t);d.appendChild(i);return d}
+function send(kind,data,anon,btn,msg,ok,err){if(err){msg.textContent=err;return}
+if(!cfgOk()){msg.textContent='The community is not connected to GitHub yet.';return}
+if(!uid){msg.textContent='Sign in with GitHub to post.';return}
 if(Date.now()-lastW<2000){msg.textContent='Slow down a little.';return}lastW=Date.now();
-data.uid=uid;data.anon=!!anon;data.name=me.name;data.ts=Date.now();btn.disabled=true;msg.textContent='Posting...';
-db.collection(coll).add(data).then(function(){msg.textContent='Posted!';btn.disabled=false;ok()},function(){msg.textContent='Could not post. You may need Contributor access.';btn.disabled=false})}
-function myVotes(){var m={};V.forEach(function(v){if(v.id===uid&&v.map)m=v.map});return m}
-function calc(){var sc={},cm={},la={};V.forEach(function(v){var mp=v.map||{};Object.keys(mp).forEach(function(k){sc[k]=(sc[k]||0)+(mp[k]||0)})});C.forEach(function(c){cm[c.pid]=(cm[c.pid]||0)+1;la[c.pid]=Math.max(la[c.pid]||0,c.ts||0)});return{sc:sc,cm:cm,la:la}}
-function sorter(m){var now=Date.now();function hot(p){return((m.sc[p.id]||0)+(m.cm[p.id]||0)+1)/Math.pow((now-Math.max(p.ts||0,m.la[p.id]||0))/3.6e6+2,1.4)}
-return function(a,b){if(cv.sort==='new')return(b.ts||0)-(a.ts||0);if(cv.sort==='top')return(m.sc[b.id]||0)-(m.sc[a.id]||0)||(b.ts||0)-(a.ts||0);return hot(b)-hot(a)}}
-function vote(pid,d){if(!db||!uid)return;var mp=Object.assign({},myVotes());if(mp[pid]===d)delete mp[pid];else mp[pid]=d;db.doc('votes/'+uid).set({map:mp,ts:Date.now()}).then(null,function(){})}
-function del(coll,id){if(!db||!confirm('Delete this?'))return;db.doc(coll+'/'+id).delete().then(null,function(){})}
-function card(p,m,full){var el0=el('div','up'+(full?' full':'')),vc=el('div','uv'),my=myVotes()[p.id]||0;
+var meta={v:1,anon:!!anon},path,body;
+if(kind==='posts'){meta.sub=data.sub;if(data.steam)meta.steam=data.steam;path='/repos/'+GH_REPO+'/issues';body={title:data.title,body:(data.text?data.text+'\n\n':'')+packMeta(meta)}}
+else if(kind==='comments'){path='/repos/'+GH_REPO+'/issues/'+data.pid+'/comments';body={body:data.text+'\n\n'+packMeta(meta)}}
+else{if(!chatNum){msg.textContent='Chat is not set up yet. The site owner needs to sign in once to create it.';return}path='/repos/'+GH_REPO+'/issues/'+chatNum+'/comments';body={body:data.text+'\n\n'+packMeta(meta)}}
+btn.disabled=true;msg.textContent='Posting...';
+api(path,{method:'POST',body:body}).then(function(){msg.textContent='Posted!';btn.disabled=false;ok();refresh(kind)},function(e){btn.disabled=false;
+if(e.status===401){msg.textContent='GitHub rejected your token. Please sign in again.';signOut();return}
+msg.textContent=(e.status===403||e.status===404)?'GitHub refused the post. Check the token has the public_repo scope, or wait a minute and retry.':'Could not post: '+e.message})}
+function vkey(){return 'umt_v_'+uid}
+function loadMyV(){try{myV=JSON.parse(localStorage.getItem(vkey())||'{}')||{}}catch(x){myV={}}}
+function saveMyV(){try{localStorage.setItem(vkey(),JSON.stringify(myV))}catch(x){}}
+function react(pid,c){return api('/repos/'+GH_REPO+'/issues/'+pid+'/reactions',{method:'POST',body:{content:c}})}
+function unreact(pid,c){return react(pid,c).then(function(r){return api('/repos/'+GH_REPO+'/issues/'+pid+'/reactions/'+r.data.id,{method:'DELETE'})})}
+function vote(pid,d){if(!uid){alert('Sign in with GitHub to vote.');return}
+var cu=myV[pid]||0,p=P.filter(function(q){return q.id===pid})[0],cn=function(v){return v>0?'+1':'-1'},chain;
+if(cu===d){chain=unreact(pid,cn(d));delete myV[pid];if(p)p.sc-=d}
+else{chain=Promise.resolve();if(cu){chain=unreact(pid,cn(cu));if(p)p.sc-=cu}chain=chain.then(function(){return react(pid,cn(d))});myV[pid]=d;if(p)p.sc+=d}
+saveMyV();fill();chain.then(null,function(){loadPosts().then(null,function(){})})}
+function del(kind,id){if(!uid||!confirm('Delete this?'))return;
+var q=kind==='posts'?api('/repos/'+GH_REPO+'/issues/'+id,{method:'PATCH',body:{state:'closed',state_reason:'not_planned'}}):api('/repos/'+GH_REPO+'/issues/comments/'+id,{method:'DELETE'});
+q.then(function(){if(kind==='posts'){if(cv.pid===id){cv.pid=null;C=[];build()}loadPosts().then(null,function(){})}else if(kind==='chat')loadChat().then(null,function(){});else refresh('comments')},function(e){alert('Could not delete: '+e.message)})}
+function calc(){var sc={},cm={},la={};P.forEach(function(p){sc[p.id]=p.sc;cm[p.id]=p.cm;la[p.id]=p.up});return{sc:sc,cm:cm,la:la}}
+function card(p,m,full){var el0=el('div','up'+(full?' full':'')),vc=el('div','uv'),my=myV[p.id]||0;
 var up=el('button','uvb'+(my===1?' on':''),'\u25B2'),dn=el('button','uvb dn'+(my===-1?' on':''),'\u25BC');up.type='button';dn.type='button';
 up.onclick=function(e){e.stopPropagation();vote(p.id,1)};dn.onclick=function(e){e.stopPropagation();vote(p.id,-1)};
 vc.appendChild(up);vc.appendChild(el('b','',m.sc[p.id]||0));vc.appendChild(dn);
-var bd=el('div','ub'),rm=el('div','urm','Posted by '+who(p)+' \u00b7 '+ago(p.ts));
+var bd=el('div','ub'),rm=el('div','urm','Posted by '+who(p)+' \u00b7 '+ago(p.ts)+(cv.sub==='all'&&SUBS[p.sub]?' \u00b7 '+SUBS[p.sub].r:''));
 if(uid&&(p.uid===uid||owner)){var d=el('button','del','delete');d.type='button';d.onclick=function(e){e.stopPropagation();del('posts',p.id)};rm.appendChild(d)}
 bd.appendChild(rm);bd.appendChild(el('div','urt',String(p.title||'').slice(0,120)));
 if(p.steam)bd.appendChild(gameCard(p.steam));if(p.text)bd.appendChild(el('div','urx',String(p.text).slice(0,3000)));
 var n=m.cm[p.id]||0;bd.appendChild(el('div','urf',n+(n===1?' comment':' comments')));el0.appendChild(vc);el0.appendChild(bd);
-if(!full)el0.onclick=function(){cv.pid=p.id;build();fill();window.scrollTo(0,0)};return el0}
+if(!full)el0.onclick=function(){cv.pid=p.id;C=[];build();fill();window.scrollTo(0,0);loadComments().then(null,function(){})};return el0}
 function fill(){var l=$('ulist');if(!l)return;if(!loaded){l.textContent='Loading...';return}var m=calc();l.textContent='';
 if(cv.pid){var p=P.filter(function(q){return q.id===cv.pid})[0],pe=$('upost');pe.textContent='';
 if(!p){pe.appendChild(el('div','cmsg','This post could not be found.'));return}
@@ -986,14 +1017,28 @@ cs.forEach(function(c){var r=el('div','ucm'),h=el('div','h');h.appendChild(el('b
 if(uid&&(c.uid===uid||owner)){var d=el('button','del','delete');d.type='button';d.onclick=function(){del('comments',c.id)};h.appendChild(d)}
 r.appendChild(h);r.appendChild(el('div','ctx',String(c.text||'').slice(0,1500)));l.appendChild(r)});return}
 if(SUBS[cv.sub].t==='chat')return;
-var ps=P.filter(function(p){return p.sub===cv.sub}).sort(sorter(m));
+var ps=P.filter(function(p){return cv.sub==='all'||p.sub===cv.sub}).sort(sorter(m));
 if(!ps.length){l.appendChild(el('div','cmsg','Nothing in '+SUBS[cv.sub].r+' yet. Be the first!'));return}
 ps.forEach(function(p){l.appendChild(card(p,m,false))})}
 function fillChat(){var c=$('uchat');if(!c||SUBS[cv.sub].t!=='chat')return;var atEnd=c.scrollTop+c.clientHeight>=c.scrollHeight-40;c.textContent='';
+if(!chatNum){c.appendChild(el('div','umsg','Chat is not set up yet. The site owner needs to sign in once to create it.'));return}
 if(!CH.length){c.appendChild(el('div','umsg','No messages yet. Say hi!'));return}
 CH.forEach(function(x){var d=el('div','um'+(x.anon?' anon':'')),h=el('div','h');h.appendChild(el('b','',who(x)));h.appendChild(el('span','',ago(x.ts)));
 if(uid&&(x.uid===uid||owner)){var b=el('button','del','delete');b.type='button';b.onclick=function(){del('chat',x.id)};h.appendChild(b)}
 d.appendChild(h);d.appendChild(el('div','t',String(x.text||'').slice(0,500)));c.appendChild(d)});if(atEnd||true)c.scrollTop=c.scrollHeight}
+function el(t,c,x){var n=document.createElement(t);if(c)n.className=c;if(x!=null)n.textContent=x;return n}
+function ago(t){var s=Math.floor((Date.now()-t)/1000);if(!t||s<60)return'just now';var m=Math.floor(s/60);if(m<60)return m+'m ago';var h=Math.floor(m/60);if(h<24)return h+'h ago';return Math.floor(h/24)+'d ago'}
+function $(i){return document.getElementById(i)}
+function field(tag,ph,max){var e=el(tag);if(tag==='input')e.type='text';e.placeholder=ph;e.maxLength=max;if(tag==='textarea')e.rows=4;return e}
+function subsBuild(){var c=$('usubs');c.textContent='';Object.keys(SUBS).forEach(function(k){var b=el('button','usb');b.type='button';b.dataset.s=k;b.appendChild(el('b','',SUBS[k].r));b.appendChild(el('small','',SUBS[k].n));b.onclick=function(){go(k,null);window.scrollTo(0,0)};c.appendChild(b)});mark()}
+function mark(){document.querySelectorAll('.usb').forEach(function(b){b.classList.toggle('on',b.dataset.s===cv.sub)})}
+function head(){var s=SUBS[cv.sub],e=$('uhead');e.textContent='';var l=el('img','uhl');l.alt='';l.src=$('lg').src;e.appendChild(l);e.appendChild(el('span','','COMMUNITY'));e.appendChild(el('h2','',s.r));e.appendChild(el('p','',s.d))}
+function anonBox(){var l=el('label','uan'),c=el('input');c.type='checkbox';l.appendChild(c);l.appendChild(el('span','','Post anonymously'));l.c=c;return l}
+function postForm(nb,s){var t=field('input','Title',120),x=field('textarea',s.ph,3000),r=el('div','urow'),b=el('button','btn','Post'),m=el('span','umsg'),an=anonBox();b.type='button';
+b.onclick=function(){send('posts',{sub:cv.sub,title:t.value.trim().slice(0,120),text:x.value.trim().slice(0,3000)},an.c.checked,b,m,function(){t.value='';x.value='';nb.style.display='none'},!t.value.trim()?'Add a title.':'')};
+r.appendChild(b);r.appendChild(an);r.appendChild(m);nb.appendChild(t);nb.appendChild(x);nb.appendChild(r)}
+function sorter(m){var now=Date.now();function hot(p){return((m.sc[p.id]||0)+(m.cm[p.id]||0)+1)/Math.pow((now-Math.max(p.ts||0,m.la[p.id]||0))/3.6e6+2,1.4)}
+return function(a,b){if(cv.sort==='new')return(b.ts||0)-(a.ts||0);if(cv.sort==='top')return(m.sc[b.id]||0)-(m.sc[a.id]||0)||(b.ts||0)-(a.ts||0);return hot(b)-hot(a)}}
 document.getElementById('hl').src=document.getElementById('lg').src;
 var hero=document.getElementById('hero'),pk=document.getElementById('picker'),ch=document.getElementById('chooseH');
 function route(){var id=location.hash.slice(1),el=id&&document.getElementById(id),ok=!!(el&&el.classList.contains('game'));
